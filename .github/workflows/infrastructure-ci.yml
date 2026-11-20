@@ -1,0 +1,22 @@
+name: Infrastructure CI
+on:
+  push:
+    paths:
+      - "compose/**"
+      - "docker/**"
+      - ".github/workflows/infrastructure-ci.yml"
+  pull_request:
+    paths:
+      - "compose/**"
+      - "docker/**"
+jobs:
+  validate-compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: |
+          cp .env.example .env
+          POSTGRES_PASSWORD=ci-placeholder docker compose \
+            -f compose/docker-compose.yml \
+            -f compose/docker-compose.dev.yml config --quiet

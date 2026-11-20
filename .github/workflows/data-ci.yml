@@ -1,0 +1,11 @@
+name: Data CI
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "data/**"
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Configure data repository checkout and tests here."

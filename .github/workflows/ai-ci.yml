@@ -1,0 +1,11 @@
+name: AI CI
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ai/**"
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Configure AI repository checkout and tests here."
