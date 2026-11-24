@@ -1,0 +1,495 @@
+@startuml ReviewSense_Class_Diagram
+title ReviewSense — Global Class Diagram\nSpring Boot Modular Monolith
+
+left to right direction
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+hide empty methods
+
+' =========================================================
+' 1. IDENTITY / AUTHENTICATION — Khalil
+' =========================================================
+package "AUTH & USERS — Khalil" {
+  class User {
+    +UUID id
+    +String email
+    +String passwordHash
+    +String fullName
+    +Boolean enabled
+    +Instant createdAt
+    +Instant updatedAt
+  }
+
+  class RefreshToken {
+    +UUID id
+    +String tokenHash
+    +Instant expiresAt
+    +Instant revokedAt
+    +Instant createdAt
+  }
+
+  class EmailVerificationToken {
+    +UUID id
+    +String tokenHash
+    +Instant expiresAt
+    +Instant usedAt
+  }
+
+  class PasswordResetToken {
+    +UUID id
+    +String tokenHash
+    +Instant expiresAt
+    +Instant usedAt
+  }
+
+  enum GlobalRole {
+    SUPER_ADMIN
+    USER
+  }
+
+  User "1" -- "0..*" RefreshToken : sessions
+  User "1" -- "0..*" EmailVerificationToken : verification
+  User "1" -- "0..*" PasswordResetToken : password resets
+  User ..> GlobalRole : platform role
+}
+
+' =========================================================
+' 2. TENANTS / MEMBERSHIPS / BUSINESS — Omayma
+' =========================================================
+package "TENANTS & MEMBERSHIPS — Omayma" {
+  class Tenant {
+    +UUID id
+    +String name
+    +String slug
+    +TenantStatus status
+    +Instant createdAt
+    +Instant updatedAt
+  }
+
+  class Membership {
+    +UUID id
+    +TenantRole role
+    +Instant joinedAt
+    +Boolean active
+  }
+
+  class Invitation {
+    +UUID id
+    +String email
+    +String tokenHash
+    +InvitationStatus status
+    +Instant expiresAt
+    +Instant acceptedAt
+  }
+
+  class BusinessProfile {
+    +UUID id
+    +String businessName
+    +String industry
+    +String description
+    +String website
+  }
+
+  enum TenantRole {
+    OWNER
+    ANALYST
+    MEMBER
+  }
+
+  enum TenantStatus {
+    ACTIVE
+    SUSPENDED
+    DELETED
+  }
+
+  enum InvitationStatus {
+    PENDING
+    ACCEPTED
+    DECLINED
+    EXPIRED
+  }
+
+  User "1" -- "0..*" Membership
+  Tenant "1" -- "0..*" Membership
+  Tenant "1" -- "0..*" Invitation
+  Tenant "1" -- "0..1" BusinessProfile
+  Membership ..> TenantRole
+  Tenant ..> TenantStatus
+  Invitation ..> InvitationStatus
+}
+
+' =========================================================
+' 3. DATA INGESTION — Abdo
+' =========================================================
+package "INGESTION — Abdo" {
+  class DataSource {
+    +UUID id
+    +String name
+    +SourceType type
+    +String description
+    +Instant createdAt
+  }
+
+  class UploadedFile {
+    +UUID id
+    +String originalFilename
+    +String objectKey
+    +String mimeType
+    +Long sizeBytes
+    +String checksum
+    +Instant uploadedAt
+  }
+
+  class ColumnMapping {
+    +UUID id
+    +String sourceColumn
+    +String targetField
+    +Boolean required
+  }
+
+  class IngestionJob {
+    +UUID id
+    +IngestionStatus status
+    +Integer receivedCount
+    +Integer acceptedCount
+    +Integer rejectedCount
+    +Integer duplicateCount
+    +Instant startedAt
+    +Instant completedAt
+  }
+
+  class RejectedRow {
+    +UUID id
+    +Integer rowNumber
+    +String reasonCode
+    +String reasonMessage
+  }
+
+  enum SourceType {
+    CSV
+    XLSX
+    EXTERNAL
+  }
+
+  enum IngestionStatus {
+    PENDING
+    VALIDATING
+    PROCESSING
+    COMPLETED
+    PARTIALLY_COMPLETED
+    FAILED
+  }
+
+  Tenant "1" -- "0..*" DataSource
+  DataSource "1" -- "0..*" UploadedFile
+  UploadedFile "1" -- "0..*" ColumnMapping
+  DataSource "1" -- "0..*" IngestionJob
+  UploadedFile "0..1" -- "0..*" IngestionJob
+  IngestionJob "1" -- "0..*" RejectedRow
+  DataSource ..> SourceType
+  IngestionJob ..> IngestionStatus
+}
+
+' =========================================================
+' 4. REVIEWS & AI PROCESSING — Adam
+' =========================================================
+package "REVIEWS & AI PROCESSING — Adam" {
+  class Review {
+    +UUID id
+    +String externalReviewId
+    +Text reviewText
+    +Integer rating
+    +String language
+    +Instant reviewDate
+    +Instant ingestedAt
+  }
+
+  class ReviewAnalysis {
+    +UUID id
+    +SentimentLabel sentiment
+    +Decimal confidence
+    +String modelVersion
+    +Instant processedAt
+  }
+
+  class AspectResult {
+    +UUID id
+    +String aspectName
+    +SentimentLabel sentiment
+    +Decimal confidence
+  }
+
+  class ProcessingJob {
+    +UUID id
+    +String jobType
+    +ProcessingStatus status
+    +Integer totalCount
+    +Integer processedCount
+    +Integer failedCount
+    +Integer progressPercent
+    +Instant startedAt
+    +Instant completedAt
+  }
+
+  class ProcessingJobReview {
+    +UUID id
+    +Instant addedAt
+    +String itemStatus
+  }
+
+  class ProcessingError {
+    +UUID id
+    +String reasonCode
+    +String message
+    +Instant occurredAt
+  }
+
+  enum SentimentLabel {
+    POSITIVE
+    NEGATIVE
+    NEUTRAL
+    MIXED
+  }
+
+  enum ProcessingStatus {
+    QUEUED
+    PROCESSING
+    COMPLETED
+    PARTIALLY_COMPLETED
+    FAILED
+    CANCELLED
+  }
+
+  Tenant "1" -- "0..*" Review
+  DataSource "0..1" -- "0..*" Review : imported from
+  Integration "0..1" -- "0..*" Review : imported from provider
+  Review "1" -- "0..*" ReviewAnalysis
+  ReviewAnalysis "1" -- "0..*" AspectResult
+  ProcessingJob "1" -- "0..*" ProcessingJobReview
+  Review "1" -- "0..*" ProcessingJobReview
+  ProcessingJob "1" -- "0..*" ProcessingError
+  ReviewAnalysis ..> SentimentLabel
+  AspectResult ..> SentimentLabel
+  ProcessingJob ..> ProcessingStatus
+}
+
+' =========================================================
+' 5. EXTERNAL INTEGRATIONS — Hiba
+' =========================================================
+package "INTEGRATIONS — Hiba" {
+  class Integration {
+    +UUID id
+    +String provider
+    +String externalAccountId
+    +String status
+    +Instant connectedAt
+  }
+
+  class IntegrationCredential {
+    +UUID id
+    +String encryptedSecret
+    +Instant rotatedAt
+  }
+
+  class WebhookConfiguration {
+    +UUID id
+    +String endpoint
+    +Boolean enabled
+    +String secretReference
+  }
+
+  class SyncConfiguration {
+    +UUID id
+    +String frequency
+    +Instant lastSyncAt
+    +Instant nextSyncAt
+  }
+
+  Tenant "1" -- "0..*" Integration
+  Integration "1" -- "0..1" IntegrationCredential
+  Integration "1" -- "0..1" WebhookConfiguration
+  Integration "1" -- "0..1" SyncConfiguration
+}
+
+' =========================================================
+' 6. BILLING / PAYMENTS — Hiba
+' =========================================================
+package "BILLING & PAYMENTS — Hiba" {
+  class Plan {
+    +UUID id
+    +String code
+    +String name
+    +Decimal price
+    +String currency
+    +BillingInterval billingInterval
+    +Boolean active
+  }
+
+  class Subscription {
+    +UUID id
+    +String provider
+    +String providerSubscriptionId
+    +SubscriptionStatus status
+    +Instant currentPeriodStart
+    +Instant currentPeriodEnd
+    +Boolean cancelAtPeriodEnd
+  }
+
+  class PaymentTransaction {
+    +UUID id
+    +String providerPaymentId
+    +Decimal amount
+    +String currency
+    +PaymentStatus status
+    +Instant paidAt
+    +String failureCode
+  }
+
+  class PaymentEvent {
+    +UUID id
+    +String provider
+    +String providerEventId
+    +String eventType
+    +Instant receivedAt
+    +Instant processedAt
+    +String processingStatus
+  }
+
+  class Invoice {
+    +UUID id
+    +String providerInvoiceId
+    +String number
+    +Decimal amount
+    +String currency
+    +String status
+    +String hostedUrl
+    +Instant issuedAt
+  }
+
+  enum BillingInterval {
+    MONTHLY
+    YEARLY
+  }
+
+  enum SubscriptionStatus {
+    TRIALING
+    ACTIVE
+    PAST_DUE
+    CANCELLED
+    EXPIRED
+    INCOMPLETE
+  }
+
+  enum PaymentStatus {
+    PENDING
+    SUCCEEDED
+    FAILED
+    CANCELLED
+    REFUNDED
+    PARTIALLY_REFUNDED
+  }
+
+  Tenant "1" -- "0..*" Subscription
+  Plan "1" -- "0..*" Subscription
+  Subscription "1" -- "0..*" PaymentTransaction
+  Subscription "1" -- "0..*" Invoice
+  PaymentTransaction ..> PaymentStatus
+  Subscription ..> SubscriptionStatus
+  Plan ..> BillingInterval
+  PaymentEvent ..> PaymentStatus : event outcome
+}
+
+' =========================================================
+' 7. ANALYTICS / NOTIFICATIONS / USAGE / AUDIT — Nora
+' =========================================================
+package "ANALYTICS, NOTIFICATIONS, USAGE & AUDIT — Nora" {
+  class Notification {
+    +UUID id
+    +String title
+    +String message
+    +NotificationType type
+    +Boolean read
+    +Instant createdAt
+  }
+
+  class NotificationRule {
+    +UUID id
+    +String name
+    +NotificationType type
+    +Boolean enabled
+    +String conditionConfig
+  }
+
+  class UsageRecord {
+    +UUID id
+    +UsageMetric metric
+    +Long quantity
+    +Instant recordedAt
+    +String period
+  }
+
+  class AuditEvent {
+    +UUID id
+    +String action
+    +String entityType
+    +UUID entityId
+    +String metadata
+    +Instant occurredAt
+  }
+
+  enum NotificationType {
+    NEGATIVE_SENTIMENT_SPIKE
+    JOB_COMPLETED
+    JOB_FAILED
+    SUBSCRIPTION_WARNING
+    USAGE_WARNING
+  }
+
+  enum UsageMetric {
+    REVIEWS_PROCESSED
+    AI_ANALYSES
+    STORAGE_BYTES
+    TEAM_SEATS
+  }
+
+  Tenant "1" -- "0..*" Notification
+  User "1" -- "0..*" Notification : recipient
+  Tenant "1" -- "0..*" NotificationRule
+  Tenant "1" -- "0..*" UsageRecord
+  Subscription "1" -- "0..*" UsageRecord
+  Tenant "1" -- "0..*" AuditEvent
+  User "0..1" -- "0..*" AuditEvent : actor
+  Notification ..> NotificationType
+  NotificationRule ..> NotificationType
+  UsageRecord ..> UsageMetric
+}
+
+' =========================================================
+' MODULE BOUNDARIES / NOTES
+' =========================================================
+note right of Review
+  A review belongs to one tenant.
+  It can originate from a file DataSource
+  or an external Integration.
+  Keep source ownership and tenant scope
+  validated by the backend.
+end note
+
+note bottom of Subscription
+  Keep subscription history per tenant.
+  Do not store card numbers or CVV.
+  Payment state changes only after
+  a verified provider webhook.
+end note
+
+note bottom of ProcessingJob
+  ProcessingJob is not IngestionJob:
+  ingestion validates/imports rows;
+  processing runs AI analysis on reviews.
+end note
+
+note "Architecture: one Spring Boot modular monolith,\none PostgreSQL database. FastAPI performs AI inference;\nMinIO stores original uploads. Kafka is optional for MVP." as ArchitectureNote
+ArchitectureNote .. Tenant
+
+@enduml
